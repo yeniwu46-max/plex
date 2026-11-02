@@ -337,7 +337,7 @@ def messenger_chat():
         payload = request.get_json() or {}
         message = payload.get('message') or payload.get('content') or ''
         history = payload.get('history') or payload.get('messages') or []
-        return success_response(MessengerChatService.chat(user_id, message, history))
+        return success_response(MessengerChatService.chat(user_id, message, history, **({'code_context': payload['code_context']} if 'code_context' in payload else {})))
     except SafetyViolation as exc:
         return error_response(str(exc), 40012, {'reason_code': exc.reason_code}, 400)
     except ValueError as exc:

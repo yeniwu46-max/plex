@@ -13,6 +13,8 @@ from app.services.recommendation import RecommendationService
 from app.services.xfyun_agent import XfyunAgentService
 
 
+from app.services.code_context import validate_code_context, code_material, acknowledge
+
 class MessengerChatService:
     PROVIDER_LABEL_RE = re.compile(
         r'\s*[（(]\s*(?:(?:讯飞星火|讯飞星辰\s*Agent|星火|LLM|OpenAI|模型|AI接口)(?:\s*\+\s*(?:课程)?知识库)?|(?:课程)?知识库\s*\+\s*学情|规则分析)\s*[）)]\s*$',
@@ -202,7 +204,7 @@ class MessengerChatService:
         }
 
     @staticmethod
-    def _xfyun_agent_reply(user_id: int, message: str, history=None) -> dict | None:
+    def _xfyun_agent_reply(user_id: int, message: str, history=None, code_context=None) -> dict | None:
         """Prefer the published iFlytek Xingchen Agent when API credentials are configured."""
         if not XfyunAgentService.configured():
             return None
@@ -212,7 +214,7 @@ class MessengerChatService:
         try:
             reply = XfyunAgentService.chat_text(
                 user_id=user_id,
-                message=message[:500],
+                message=message[:500] + code_material(code_context),
                 context=context,
                 timeout=5,
             )
@@ -231,7 +233,7 @@ class MessengerChatService:
             return None
 
     @staticmethod
-    def _spark_reply(user_id: int, message: str, history=None) -> dict | None:
+    def _spark_reply(user_id: int, message: str, history=None, code_context=None) -> dict | None:
         """Use the configured Spark provider for a real, per-request conversation reply."""
         if not MessengerChatService._spark_messenger_enabled():
             return None
@@ -241,6 +243,7 @@ class MessengerChatService:
             spark_user = (
                 f'学生问题（必须围绕此问题回答，不要答成别的概念）：{message[:500]}\n\n'
                 f'补充上下文（仅供参考）：\n{context[:900]}'
+                + code_material(code_context)
             )
             reply = IflytekSparkService.chat_text(
                 MessengerChatService.ASSISTANT_SYSTEM_PROMPT,
@@ -281,7 +284,7 @@ class MessengerChatService:
         return {'reply': MessengerChatService._clean_reply(reply), 'source': 'rules', 'recommendations': recommendations[:3]}
 
     @staticmethod
-    def _deepseek_reply(user_id: int, message: str, history=None) -> dict | None:
+    def _deepseek_reply(user_id: int, message: str, history=None, code_context=None) -> dict | None:
         provider = messenger_provider()
         if not provider:
             return None
@@ -293,6 +296,8 @@ class MessengerChatService:
         for row in history_rows:
             messages.append({'role': row['role'], 'content': row['content']})
         messages.append({'role': 'user', 'content': message[:500]})
+        if code_context is not None:
+            messages.append({'role': 'user', 'content': code_material(code_context)})
         try:
             resp = direct_post(
                 endpoint,
@@ -382,10 +387,11 @@ class MessengerChatService:
         return None
 
     @staticmethod
-    def chat(user_id: int, message: str, history=None) -> dict:
+    def chat(user_id: int, message: str, history=None, code_context=None) -> dict:
         import logging
         import time
 
+        code_context = validate_code_context(code_context)
         text = (message or '').strip()
         if not text:
             raise ValueError('消息不能为空')
@@ -402,13 +408,13 @@ class MessengerChatService:
             if not within_budget():
                 break
             method = getattr(MessengerChatService, method_name)
-            result = method(user_id, text, history)
+            result = method(user_id, text, history, code_context=code_context) if code_context is not None else method(user_id, text, history)
             if result:
                 if MessengerChatService._is_low_quality_reply(result.get('reply') or '', text):
                     logger.info('messenger.chat reject low-quality from %s', method_name)
                     continue
-                return result
-        return MessengerChatService._rag_rule_reply(user_id, text, history)
+                return acknowledge(result, code_context, True)
+        return acknowledge(MessengerChatService._rag_rule_reply(user_id, text, history), code_context, False)
 
     @staticmethod
     def chat_stream(user_id: int, message: str, history=None) -> Iterator[dict]:

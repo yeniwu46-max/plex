@@ -24,6 +24,9 @@ function component(path, bindings, props, modules, globals = {}) {
     defineOptions(){}, defineProps:() => props, withDefaults:p => p, defineEmits:() => (...args) => globals.emit?.(...args),
     require: name => {
       if (name.endsWith('/browserCrypto')) return loadBrowserCrypto(globals.crypto)
+      if (name === '../../api/agentService' && !(name in modules)) return {
+        planTutorGuidance: () => { throw new Error('Unexpected recommendation request') },
+      }
 
       if (name === 'vue') return {...vue,onMounted(){},onBeforeUnmount(){},onActivated(){},onDeactivated(){}}
       if (name.endsWith('.vue')) return {default:{}}
@@ -58,6 +61,35 @@ function workspace(gradeResult = {code_passed:false,passed_count:0,total:1}) {
   return {store, props, runs, grades, records, feedbacks, acks, auth, document, cancels, events, notices}
 }
 const response = {run_id:'run-1',question_version:'v1',results:[{case_id:'1',label:'sample',passed:false,expected:'1',actual:'',error:'NameError'}]}
+
+test('mode recommendations use the reviewed tutor and ignore changed code', async () => {
+  const plans = [], asks = []
+  const props = vue.reactive({context:{exerciseId:'bank-1',code:'print(x)',caseResults:[],questionTitle:'Task'}})
+  const store = component('../src/components/trial/TrialAiFloatingBall.vue',
+    'contextLoaded, useRecommendedMode, recommending', props, {
+      'naive-ui':{useMessage:()=>({error(){},warning(){},info(){}})},
+      '../../api/learnerState':{acknowledgeTutorDisplay:async()=>{}},
+      '../../api/agentService':{planTutorGuidance:body=>{const task=deferred();plans.push({body,...task});return task.promise}},
+      '../../api/tutoring':{tutorModes:[],askTutor:async body=>{asks.push(body);return {session_id:'s1',summary:'Reviewed',teaching_plan:{hint_level:2}}}},
+      '../../composables/useSpeechRecognitionInput':{useSpeechRecognitionInput:()=>({listening:vue.ref(false),toggle(){}})},
+      '../../stores/auth':{useAuthStore:()=>({profile:{id:1}})},
+      '../../utils/xiaoEPersona':{}, '../../api/tutorContext':{},
+    }, {window:{innerWidth:1440,innerHeight:900},document:{visibilityState:'visible'},crypto:httpCrypto})
+  try {
+    store.contextLoaded.value = true
+    const first = store.useRecommendedMode()
+    plans[0].resolve({recommendation:{mode:'thought_check',label:'检查思路',reason:'核对步骤'}})
+    await first
+    assert.equal(asks[0].mode, 'review_approach')
+    assert.equal(asks[0].code, 'print(x)')
+    const stale = store.useRecommendedMode()
+    props.context.code = 'print(y)'
+    plans[1].resolve({recommendation:{mode:'next_step',label:'下一步',reason:'继续'}})
+    await stale
+    assert.equal(asks.length, 1)
+    assert.equal(store.recommending.value, false)
+  } finally { store.dispose() }
+})
 
 test('editing while execution is pending never submits or records the edited code as executed', async () => {
   const {store,runs,grades,records} = workspace()

@@ -167,6 +167,7 @@ def trial_coach():
 
 @agent_bp.post('/agents/tutor-guidance/<action>')
 @jwt_required()
+@role_required('student')
 def tutor_guidance(action):
     from app.services import tutor_guidance as service
 

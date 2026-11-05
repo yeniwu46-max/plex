@@ -13,6 +13,7 @@ import { useSpeechRecognitionInput } from '../../composables/useSpeechRecognitio
 import { xiaoEThinkingMessage, XIAO_E_PERSONA_INTRO } from '../../utils/xiaoEPersona'
 import { useAuthStore } from '../../stores/auth'
 import { fetchTutorContext, type TutorContextView } from '../../api/tutorContext'
+import { planTutorGuidance, type TutorRecommendation } from '../../api/agentService'
 
 export type TrialCoachContext = {
   runId?: string
@@ -83,6 +84,30 @@ const inputText = ref('')
 const messages = ref<ChatMessage[]>([])
 const messagesEl = ref<HTMLElement | null>(null)
 const activeIntent = ref<TutorMode>('next_step')
+const recommendation = ref<TutorRecommendation | null>(null)
+const recommending = ref(false)
+async function useRecommendedMode() {
+  if (loading.value || recommending.value || !contextLoaded.value) return
+  const epoch = coachRequestId
+  const source = props.context.code
+  recommending.value = true
+  try {
+    const result = await planTutorGuidance({
+      exerciseId: props.context.exerciseId, trialQuestionId: props.context.formalQuestionId,
+      code: includeCode.value ? source : '', stderr: props.context.runIsStale ? '' : props.context.stderr,
+      userQuestion: inputText.value, questionTitle: props.context.questionTitle,
+    })
+    if (epoch !== coachRequestId || source !== props.context.code) return
+    recommendation.value = result.recommendation
+    const modes: Record<TutorRecommendation['mode'], TutorMode> = {
+      error_explanation: 'explain_error', thought_check: 'review_approach',
+      next_step: 'next_step', local_pseudocode: 'pseudocode',
+    }
+    await sendQuestion(inputText.value.trim() || result.recommendation.label, modes[result.recommendation.mode])
+  } catch (error) {
+    if (epoch === coachRequestId) messageApi.error(error instanceof Error ? error.message : '暂时无法推荐帮助模式')
+  } finally { recommending.value = false }
+}
 const tutorSessionId = ref<string>()
 const hintLevel = ref(2)
 const hintLevelOptions = [
@@ -492,6 +517,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div class="trial-ai-float__shortcuts">
+            <button type="button" :disabled="loading || recommending || !contextLoaded || verifiedContext?.task?.tutoring_policy === 'disabled'" @click="useRecommendedMode">自动推荐</button>
+            <small v-if="recommendation">{{ recommendation.reason }}</small>
             <button
               v-for="item in shortcuts"
               :key="item.intent"

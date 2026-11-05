@@ -190,6 +190,12 @@ def test_bound_trial_permissions_and_replay_recheck(env):
     body = payload(trialQuestionId=question.id)
     assert call(env, 'ask', body, user=1).status_code == 400
     assert call(env, 'ask', body).status_code == 200
+    for policy in ('disabled', 'concept_only'):
+        trial.tutoring_policy = policy
+        db.session.commit()
+        assert call(env, 'ask', payload(trialQuestionId=question.id)).status_code == 400
+        assert call(env, 'plan', payload(trialQuestionId=question.id)).status_code == 400
+    trial.tutoring_policy = 'auto'
     trial.status = 'draft'
     db.session.commit()
     assert call(env, 'ask', body).status_code == 400

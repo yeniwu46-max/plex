@@ -17,6 +17,18 @@ def test_full_tail_and_limits():
             validate_code_context(invalid)
 
 
+def test_merged_entry_keeps_reviewed_chat_and_explicit_code_context_separate(monkeypatch):
+    from app.services.messenger_chat import MessengerChatService as Entry
+    from app.services.messenger_tutoring import MessengerTutoring
+    monkeypatch.setattr(MessengerTutoring, 'prepare', lambda user, body: body)
+    monkeypatch.setattr(MessengerTutoring, 'answer', lambda *args, **kwargs: {'reply': 'reviewed'})
+    received = []
+    monkeypatch.setattr(Chat, 'chat', lambda *args, **kwargs: received.append(kwargs) or {'reply': 'code'})
+    assert Entry.chat(1, 'explain loops')['reply'] == 'reviewed'
+    assert Entry.chat(1, 'explain code', code_context=context())['reply'] == 'code'
+    assert received[0]['code_context']['code'].endswith('print("TAIL_SENTINEL")')
+
+
 @pytest.mark.parametrize('provider', ['_deepseek_reply', '_spark_reply', '_xfyun_agent_reply'])
 def test_provider_receives_full_material(monkeypatch, provider):
     received = []

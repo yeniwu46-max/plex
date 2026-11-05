@@ -140,8 +140,11 @@ def _permission(user_id, context):
         if question.trial.status == 'running' and question.trial.trial_type != 'solo':
             raise ValueError('进行中的非自主试炼不开放此辅导入口')
         context['questionPrompt'] = question.stem
-    # This branch has no teacher tutoring-policy field. This entry does not
-    # manufacture one or change the behavior of legacy coaching endpoints.
+        from app.services.tutor_context import TutorContextService
+        verified = TutorContextService.resolve(user_id, {'formal_question_id': question.id})
+        policy = (verified.task or {}).get('tutoring_policy')
+        if policy in {'disabled', 'concept_only'}:
+            raise ValueError('本次任务不开放代码支架辅导，请使用课程概念学习入口')
 
 
 def plan(user_id, payload):

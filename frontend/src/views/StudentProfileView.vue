@@ -18,6 +18,11 @@ import { fetchStudentLearningReport, generateStudentPhaseReport, type LearningRe
 import { fetchStudentEntitlements, type StudentEntitlementsResult } from '../api/studentStore'
 
 const profileDrawer = ref(false)
+const profileSection = ref<'overview' | 'traits' | 'chat' | 'phase'>('overview')
+function selectProfileSection(section: 'overview' | 'traits' | 'chat' | 'phase') {
+  profileSection.value = section
+  profileDrawer.value = section === 'traits' || section === 'chat'
+}
 const message = useMessage()
 const profile = ref<DynamicStudentProfile | null>(null)
 const report = ref<LearningReportResult | null>(null)
@@ -316,12 +321,15 @@ onMounted(() => { void load().catch((error) => message.error(error instanceof Er
         label="正在整理学习画像…"
         hint="小E 正在汇总诊断、对话与练习证据"
       />
-      <LearnerExplorationMap />
+      <nav class="profile-tabs" aria-label="学习画像分区">
+        <button v-for="tab in ([{key: 'overview', label: '学习总览'}, {key: 'traits', label: '画像特征'}, {key: 'chat', label: '和小E对话'}, {key: 'phase', label: '阶段报告'}] as const)" :key="tab.key" type="button" :aria-pressed="profileSection === tab.key" @click="selectProfileSection(tab.key)">{{ tab.label }}</button>
+      </nav>
+      <LearnerExplorationMap v-show="profileSection !== 'phase'" />
       <section class="profile-header"><div><h3>资料与学习偏好</h3><p>资料完整度 {{profile?.completion_rate??0}}% · 这是自述资料填写情况，不代表知识掌握度。</p></div><div class="header-actions"><n-button @click="profileDrawer=true">编辑八维资料</n-button><n-button @click="diagnosticVisible=true">入门诊断</n-button></div></section>
       <details class="profile-history"><summary>查看学习证据与变化记录</summary><LearnerEvidencePanel /></details>
       <n-drawer v-model:show="profileDrawer" :width="'min(920px, 96vw)'" placement="right"><n-drawer-content title="我的自述资料与偏好" closable><RouterLink class="arrival-profile-link" to="/student/arrival-profile">编辑入驻资料与外观</RouterLink>
-      <section class="chat-workbench" data-tour="profile-chat">
-        <article class="chat-panel">
+      <section class="chat-workbench chat-workbench--single" data-tour="profile-chat">
+        <article v-show="profileSection !== 'traits'" class="chat-panel">
           <header class="chat-panel__head">
             <div><span class="eyebrow">对话式画像构建</span><h3>和小E聊聊，画像实时刷新</h3></div>
             <n-tag size="small" round type="success" :bordered="false">流式对话</n-tag>
@@ -370,7 +378,7 @@ onMounted(() => { void load().catch((error) => message.error(error instanceof Er
             <n-button type="primary" :loading="chatBusy" @click="submitProfileChat">发送</n-button>
           </div>
         </article>
-        <article class="dimension-panel">
+        <article v-show="profileSection !== 'chat'" class="dimension-panel">
           <header class="chat-panel__head">
             <div><span class="eyebrow">动态学生画像</span><h3>8 维画像 · 第 {{ profile?.version ?? 1 }} 版</h3></div>
           </header>
@@ -525,6 +533,10 @@ onMounted(() => { void load().catch((error) => message.error(error instanceof Er
 </template>
 
 <style scoped>
+.profile-tabs{display:flex;gap:.5rem;overflow-x:auto;margin-bottom:1rem}
+.profile-tabs button{white-space:nowrap;padding:.6rem .9rem;border:1px solid var(--plex-border, #345);border-radius:10px;background:transparent;color:inherit;cursor:pointer;font:inherit}
+.profile-tabs button[aria-pressed="true"]{background:rgba(52,230,197,.12);border-color:#34e6c5}
+.chat-workbench.chat-workbench--single{grid-template-columns:minmax(0,1fr)}
 .arrival-profile-link { color: var(--n-primary-color, #22b8a9); text-decoration: underline; text-underline-offset: 4px; }
 
 .chat-workbench{display:grid;grid-template-columns:1.2fr 1fr;gap:1rem;margin-bottom:1rem}

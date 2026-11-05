@@ -197,10 +197,6 @@ export function usePlexTour() {
             `,
           },
         })),
-        onHighlightStarted: async (_element, _step, options) => {
-          const idx = options.state.activeIndex ?? 0
-          await runStepPrepare(router, validSteps[idx])
-        },
         onHighlighted: (element) => {
           element?.classList.add('plex-tour-active-highlight')
         },

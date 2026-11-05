@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import uuid
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
@@ -1637,12 +1638,18 @@ class PersonalizedResourceService:
         results = []
         # 按生成任务复用审核结果，避免同包重复调用 OpenAI
         cache: dict[str, dict] = {}
+        deadline = time.monotonic() + 35.0
+        deferred = 0
         for row in rows:
             if not ResourceCourseEvidence.resource_current(row, reviewer_id):
                 flagged += 1
                 continue
             task_id = row.generation_task_id
             if task_id not in cache:
+                remaining = deadline - time.monotonic()
+                if remaining < 3:
+                    deferred += 1
+                    continue
                 task = ResourceGenerationTask.query.filter_by(task_id=task_id).first()
                 audit_report = task.audit_report if task and isinstance(task.audit_report, dict) else {}
                 bundle = PersonalizedResourceService._resolve_bundle_for_resource(row) or {}
@@ -1652,6 +1659,8 @@ class PersonalizedResourceService:
                     audit_report=audit_report,
                     risk_reasons=list(row.risk_reasons or []),
                     title=row.title or '',
+                    # Reserve room for connect/read and one connect-only retry.
+                    timeout_seconds=min(12.0, remaining / 3),
                 )
                 if task and isinstance(audit_report, dict):
                     metadata = dict(audit_report.get('metadata') or {})
@@ -1718,6 +1727,7 @@ class PersonalizedResourceService:
             'flagged_count': flagged,
             'total': len(rows),
             'items': results,
+            'remaining_count': deferred,
         }
 
     @staticmethod

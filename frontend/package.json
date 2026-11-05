@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test:auth": "node --test scripts/test-auth-refresh.mjs scripts/test-onboarding-session.mjs",
+    "test:ai-recovery": "node --test scripts/test-sse-recovery.mjs",
     "test:usage": "node --test scripts/test-browser-crypto.mjs scripts/test-ai-usage.mjs scripts/test-resource-submission.mjs scripts/test-resource-session.mjs scripts/test-rag-recovery.mjs scripts/test-rag-panel.mjs scripts/test-ai-cost.mjs scripts/test-learning-observations.mjs",
     "test:tutor": "node --test scripts/test-tutor-context.mjs scripts/test-rag-source-dialog.mjs scripts/test-learning-evidence.mjs scripts/test-python-trace.mjs scripts/test-teacher-kpis.mjs scripts/test-teacher-profile.mjs",
     "test:counterexample": "node --test scripts/test-counterexample-session.mjs scripts/test-counterexample-workbench.mjs scripts/test-counterexample-generation.mjs",

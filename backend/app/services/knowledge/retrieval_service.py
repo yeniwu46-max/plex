@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+import logging
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -256,12 +257,20 @@ class RetrievalService:
         stats = {'vector': 0, 'lexical': 0, 'graph': 0}
 
         # 通道 1：向量检索（扩展查询用于召回；原始查询向量用于绝对证据）
-        query_vector = self.vector.embedding.embed_query(evidence_query)
-        if expanded_query != evidence_query:
-            expanded_vector = self.vector.embedding.embed_query(expanded_query)
-        else:
-            expanded_vector = query_vector
-        vector_hits = self.vector.search_vector(expanded_vector, k, where)
+        query_vector = None
+        try:
+            query_vector = self.vector.embedding.embed_query(evidence_query)
+            if expanded_query != evidence_query:
+                expanded_vector = self.vector.embedding.embed_query(expanded_query)
+            else:
+                expanded_vector = query_vector
+            vector_hits = self.vector.search_vector(expanded_vector, k, where)
+        except Exception as exc:
+            # An optional vector channel must not take lexical/graph evidence
+            # offline. Keep all access filters and evidence thresholds below.
+            logging.getLogger(__name__).warning('Vector retrieval unavailable (%s); using lexical/graph channels', type(exc).__name__)
+            query_vector = None
+            vector_hits = []
         max_vec = max((h.score for h in vector_hits), default=0.0) or 1.0
         for hit in vector_hits:
             rc = candidates.setdefault(hit.id, RetrievedChunk(chunk_id=hit.id, document_id=str(hit.metadata.get('document_id', '')), content=''))
@@ -353,7 +362,13 @@ class RetrievalService:
             raw_coverage = LexicalIndex.coverage(qu.normalized_query, ids) if evidence_query != qu.normalized_query else None
             for cid, rc in candidates.items():
                 rc.score_breakdown['lexical_raw'] = raw_coverage[cid] if raw_coverage is not None else rc.score_breakdown.get('lexical_abs', 0.0)
-            for cid, record in self.vector.store.get(ids).items():
+            records = {}
+            if query_vector is not None:
+                try:
+                    records = self.vector.store.get(ids)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning('Vector evidence unavailable (%s)', type(exc).__name__)
+            for cid, record in records.items():
                 candidates[cid].score_breakdown['vector_abs'] = round(max(0.0, cosine(query_vector, record.vector)), 4)
                 # Only a current index record may guide diversity. Old index
                 # vectors must not be treated as the replacement text's meaning.

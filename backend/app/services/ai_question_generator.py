@@ -3,8 +3,9 @@ import json
 import os
 import random
 import re
+import time
 
-import requests
+from agents.http_client import direct_post
 
 from app.services.question_generator import QuestionGenerator
 
@@ -89,14 +90,17 @@ class AiQuestionGenerator:
         types: list[str],
         difficulty: int,
     ) -> list[dict] | None:
+        # Share one budget across providers; sequential 30s calls used to
+        # exceed both the browser's default timeout and common proxy limits.
+        deadline = time.monotonic() + 38
         deepseek = AiQuestionGenerator._deepseek_config()
         if deepseek:
-            result = AiQuestionGenerator._chat_generate(deepseek, keys, count, types, difficulty)
+            result = AiQuestionGenerator._chat_generate(deepseek, keys, count, types, difficulty, deadline=deadline)
             if result:
                 return result
         api_key = os.getenv('OPENROUTER_API_KEY', '').strip()
         if api_key:
-            return AiQuestionGenerator._openrouter_generate(api_key, keys, count, types, difficulty)
+            return AiQuestionGenerator._openrouter_generate(api_key, keys, count, types, difficulty, deadline=deadline)
         return None
 
     @staticmethod
@@ -117,7 +121,11 @@ class AiQuestionGenerator:
         count: int,
         types: list[str],
         difficulty: int,
+        *, deadline: float | None = None,
     ) -> list[dict] | None:
+        remaining = min(30.0, deadline - time.monotonic() - 3) if deadline is not None else 30.0
+        if remaining <= 0:
+            return None
         api_key, base, model = provider
         labels = [QuestionGenerator.label_for_key(k) for k in keys]
         type_hint = AiQuestionGenerator._type_prompt(types)
@@ -130,7 +138,7 @@ class AiQuestionGenerator:
             'starter_code、run_mode(stdout|expression)、hint、test_cases([{id,label,expected})。'
         )
         try:
-            resp = requests.post(
+            resp = direct_post(
                 f'{base}/chat/completions',
                 headers={
                     'Authorization': f'Bearer {api_key}',
@@ -145,7 +153,7 @@ class AiQuestionGenerator:
                     'max_tokens': 2400,
                 },
                 # 例外：批量出题无法在 5s 内完成，失败时回退本地题库
-                timeout=30,
+                timeout=(3, remaining),
             )
             resp.raise_for_status()
             text = resp.json()['choices'][0]['message']['content']
@@ -160,9 +168,10 @@ class AiQuestionGenerator:
         count: int,
         types: list[str],
         difficulty: int,
+        *, deadline: float | None = None,
     ) -> list[dict] | None:
         model = os.getenv('OPENROUTER_MODEL', 'openai/gpt-4o-mini')
-        return AiQuestionGenerator._chat_generate((api_key, 'https://openrouter.ai/api/v1', model), keys, count, types, difficulty)
+        return AiQuestionGenerator._chat_generate((api_key, 'https://openrouter.ai/api/v1', model), keys, count, types, difficulty, deadline=deadline)
 
     @staticmethod
     def _parse_llm_items(text: str, keys: list[str], count: int, types: list[str]) -> list[dict] | None:

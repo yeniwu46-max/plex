@@ -1781,3 +1781,13 @@ GET `/teacher/classes/:class_id/learning-observations?days=14`：仅本班当前
 新增 `GET /api/v1/student/trial-stats/records`，仅登录学生本人可读；支持 `status=all|completed|active`、`page`（默认 1）、`page_size`（默认 10，1–50）。返回 `items,total,page,page_size`，记录白名单为 `id,trial_id,title,status,score,joined_at,completed_at`，未完成成绩为 null。与原战绩汇总共用本人班级试炼可见性规则，排除内部沙箱，不包含自主考试或普通练习。不新增数据库表或迁移。
 
 接口契约、完整统计口径及浏览器验收见 [三端顶部与学生端布局修正](docs/2026-10-22-ui-layout-refinement.md)。
+# 2026-10-20 小E辅导接口增量
+
+新增需JWT的 `POST /api/v1/agents/tutor-guidance/plan`、`ask`、`acknowledge`。
+请求字段、模式推荐、递进条件及迁移见 [小E模式推荐与递进提示](docs/2026-10-20-tutor-guidance.md)。
+这组接口不改写旧 `/agents/trial-coach` 契约，不写入学习成绩。
+
+课程证据增量：`ask` 返回 `evidenceStatus` 与安全引用元数据 `citations`；
+`POST /api/v1/agents/tutor-guidance/read` 用本人 `requestId` 核验历史回答；
+`POST /api/v1/agents/tutor-guidance/source` 用本人 `requestId` 与引用 `label` 核验并展开片段。
+这两个接口及重试、展示确认都会检查该回答使用过的全部课程材料；材料失效时拒绝旧结果。

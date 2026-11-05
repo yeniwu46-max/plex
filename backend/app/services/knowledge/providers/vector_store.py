@@ -264,10 +264,18 @@ class ChromaVectorStore(VectorStore):
         import chromadb  # 延迟导入，未安装时由工厂回退
 
         path.mkdir(parents=True, exist_ok=True)
-        self._client = chromadb.PersistentClient(path=str(path))
-        self._collection = self._client.get_or_create_collection(
-            name=collection, metadata={'hnsw:space': 'cosine'}
-        )
+        try:
+            self._client = chromadb.PersistentClient(path=str(path))
+            self._collection = self._client.get_or_create_collection(
+                name=collection, metadata={'hnsw:space': 'cosine'}
+            )
+        except BaseException as exc:
+            # PyO3 panics inherit BaseException, not Exception. Normalize only
+            # this native failure so the factory's automatic fallback can run;
+            # never swallow KeyboardInterrupt/SystemExit or remove index files.
+            if type(exc).__module__ == 'pyo3_runtime' and type(exc).__name__ == 'PanicException':
+                raise RuntimeError('Chroma persistent index could not be opened') from exc
+            raise
         self._lock = threading.RLock()
 
     @staticmethod
@@ -408,9 +416,11 @@ def build_vector_store(*, testing: bool = False, instance_path: str | None = Non
     if backend in {'', 'chroma'}:
         try:
             return ChromaVectorStore(path / 'chroma', collection)
-        except Exception:  # noqa: BLE001 - chromadb 不可用则回退本地实现
+        except Exception as exc:  # noqa: BLE001 - chromadb 不可用则回退本地实现
             if backend == 'chroma':
                 raise
+            import logging
+            logging.getLogger(__name__).warning('Chroma unavailable (%s); using local vector store', type(exc).__name__)
     return LocalVectorStore(path, collection)
 
 

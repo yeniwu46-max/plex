@@ -147,6 +147,7 @@ export async function aiGenerateTrialQuestions(
   const { data } = await http.post<ApiEnvelope<{ questions: CustomTrialQuestion[] }>>(
     '/v1/teacher/trials/ai-generate-questions',
     { knowledge_keys: knowledgeKeys, count, ...options },
+    { timeout: 50_000 },
   )
   if (data.code !== 0) throw new Error(data.message || 'AI 出题失败')
   return data.data.questions

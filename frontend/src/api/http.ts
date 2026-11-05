@@ -111,8 +111,8 @@ export function formatHttpError(error: unknown, fallback = '请求失败'): stri
     if (status === 502 || status === 503) {
       return '后端服务未启动或暂时不可用'
     }
-    if (error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')) {
-      return '请求超时，请稍后重试（星火分析较慢时可稍等）'
+    if (status === 504 || error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' || /timeout/i.test(error.message || '')) {
+      return '服务响应超时；生成任务可能仍在进行，请先查看任务状态再重试'
     }
     if (error.message && !/^Request failed with status code/i.test(error.message)) {
       return error.message

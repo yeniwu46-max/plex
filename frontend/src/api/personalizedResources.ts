@@ -277,12 +277,15 @@ export interface SmartReviewResult {
   approved_count: number
   flagged_count: number
   total: number
+  remaining_count?: number
   items: Array<{ id: number; decision: string; is_anomaly?: boolean }>
 }
 
 export async function runTeacherSmartReview() {
   const { data } = await http.post<ApiEnvelope<SmartReviewResult>>(
     '/v1/teacher/personalized-resources/smart-review',
+    {},
+    { timeout: 60_000 },
   )
   if (data.code !== 0) throw new Error(data.message || '智能审核失败')
   return data.data

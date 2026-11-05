@@ -204,7 +204,8 @@ async function runSmartReview() {
   try {
     const result = await runTeacherSmartReview()
     message.success(
-      `智能审核完成：自动通过 ${result.approved_count} 项，${result.flagged_count} 项异常待人工复核`,
+      `本批审核完成：自动通过 ${result.approved_count} 项，${result.flagged_count} 项异常待人工复核`
+        + (result.remaining_count ? `；还有 ${result.remaining_count} 项尚未审核，可再次点击继续` : ''),
     )
     listFilter.value = result.flagged_count > 0 ? 'anomaly' : 'all_pending'
     closeDetail()

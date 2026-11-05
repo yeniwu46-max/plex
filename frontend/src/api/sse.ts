@@ -51,7 +51,9 @@ export async function postSseStream(
   const contentType = response.headers.get('content-type') ?? ''
   if (!contentType.includes('text/event-stream')) {
     // 流式开始前的失败（安全拦截、参数错误、鉴权失败）走普通 JSON。
-    let message = `请求失败（${response.status}）`
+    let message = response.status === 504
+      ? '服务响应超时，请稍后重试'
+      : `请求失败（${response.status}）`
     try {
       const payload = (await response.json()) as ApiEnvelope
       if (payload?.message) message = payload.message
@@ -67,10 +69,12 @@ export async function postSseStream(
   let buffer = ''
   let doneEvent: SseStreamEvent | null = null
   const settleRef: { current: ((event: SseStreamEvent | null) => void) | null } = { current: null }
+  const rejectRef: { current: ((error: unknown) => void) | null } = { current: null }
   const earlyPromise =
     handlers.settleOnDone
-      ? new Promise<SseStreamEvent | null>((resolve) => {
+      ? new Promise<SseStreamEvent | null>((resolve, reject) => {
           settleRef.current = resolve
+          rejectRef.current = reject
         })
       : null
 
@@ -96,6 +100,7 @@ export async function postSseStream(
       handlers.onDone?.(event)
       settleRef.current?.(event)
       settleRef.current = null
+      rejectRef.current = null
     } else if (event.type === 'illustration' && event.illustration?.url) {
       handlers.onIllustration?.(event.illustration)
     } else if (event.type === 'error') {
@@ -117,9 +122,18 @@ export async function postSseStream(
         }
       }
       if (buffer.trim()) dispatch(buffer)
+      if (!doneEvent) throw new Error('对话流意外结束，请使用原请求重试')
+    } catch (error) {
+      rejectRef.current?.(error)
+      settleRef.current = null
+      rejectRef.current = null
+      throw error
     } finally {
+      try { await reader.cancel() } catch { /* transport may already be closed */ }
+      reader.releaseLock()
       settleRef.current?.(doneEvent)
       settleRef.current = null
+      rejectRef.current = null
     }
     return doneEvent
   })()

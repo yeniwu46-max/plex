@@ -7,6 +7,7 @@ import {
   NButton,
   NDropdown,
   NEmpty,
+  NModal,
   NIcon,
   NPopover,
   type DropdownOption,
@@ -23,6 +24,8 @@ import QuestionSearchPopover from '../search/QuestionSearchPopover.vue'
 import TeacherPersonalProfileModal from '../teacher/TeacherPersonalProfileModal.vue'
 import { useSearchScope } from '../../composables/useSearchScope'
 import xiaoEComic from '../../assets/xiao-e-comic.svg'
+import ProductLinks from '../products/ProductLinks.vue'
+const productsShow = ref(false)
 
 withDefaults(
   defineProps<{
@@ -81,6 +84,7 @@ async function restartTourFromMenu() {
 
 const userOptions = computed<DropdownOption[]>(() => {
   const items: DropdownOption[] = []
+  items.push({ label: '谱联产品', key: 'pulian-products' })
   if (isTeacher.value) {
     items.push({
       label: '个人信息',
@@ -157,6 +161,10 @@ async function handleUserSelect(key: string) {
   }
   if (key === 'teacher-profile') {
     teacherProfileShow.value = true
+    return
+  }
+  if (key === 'pulian-products') {
+    productsShow.value = true
     return
   }
   if (key === 'restart-tour') {
@@ -271,6 +279,9 @@ async function handleUserSelect(key: string) {
     </div>
   </header>
   <TeacherPersonalProfileModal v-if="isTeacher" v-model:show="teacherProfileShow" />
+  <n-modal v-model:show="productsShow" preset="card" title="谱联产品" :style="{width:'min(480px, calc(100vw - 32px))', maxHeight:'85dvh', overflowY:'auto'}">
+    <ProductLinks current="plex" />
+  </n-modal>
 </template>
 
 <style scoped>

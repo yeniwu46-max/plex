@@ -174,28 +174,16 @@ def chat_profile_stream():
                 if event.get('type') == 'delta':
                     yield sse_event(event)
 
-            # 2) 短超时 LLM enrichment；用线程硬超时，绝不让 SSE 挂死
+            # Keep enrichment in the streamed request's Flask context. A bare
+            # executor thread cannot use db.session; its context-manager exit
+            # also waits for work even after future.result has timed out.
             yield sse_event({'type': 'stage', 'stage': 'merging', 'label': '补充画像细节并刷新卡片'})
             result = quick
             try:
-                from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
-
-                def _enrich():
-                    return StudentProfileService.chat(
-                        user_id,
-                        message,
-                        confirm_changes,
-                        skip_llm=False,
-                        llm_timeout=4.0,
-                    )
-
-                with ThreadPoolExecutor(max_workers=1) as pool:
-                    future = pool.submit(_enrich)
-                    try:
-                        enriched = future.result(timeout=5.5)
-                    except FuturesTimeout:
-                        future.cancel()
-                        raise TimeoutError('profile enrichment timed out')
+                enriched = StudentProfileService.chat(
+                    user_id, message, confirm_changes,
+                    skip_llm=False, llm_timeout=4.0,
+                )
                 result = enriched
                 extra = (enriched.get('assistant_reply') or '').strip()
                 quick_reply = (quick.get('assistant_reply') or '').strip()

@@ -61,6 +61,7 @@ def review_generated_resource(
     risk_reasons: list[str] | None = None,
     title: str = '',
     allow_remote: bool = True,
+    timeout_seconds: float | None = None,
 ) -> dict[str, Any]:
     """调用 OpenAI 审核资源；无密钥或失败时回退到规则判定。"""
     audit_report = audit_report or {}
@@ -73,6 +74,7 @@ def review_generated_resource(
             audit_report=audit_report,
             risk_reasons=risk_reasons,
             title=title,
+            timeout_seconds=timeout_seconds,
         )
     if openai_result:
         return openai_result
@@ -86,6 +88,7 @@ def _openai_review(
     audit_report: dict,
     risk_reasons: list[str],
     title: str,
+    timeout_seconds: float | None = None,
 ) -> dict[str, Any] | None:
     from agents.llm_client import chat_json, openai_agent_provider
 
@@ -103,10 +106,13 @@ def _openai_review(
         'existing_risk_reasons': risk_reasons,
         'resource_excerpt': excerpt,
     }
+    timeout = float(os.getenv('RESOURCE_AI_REVIEW_TIMEOUT', '25') or 25)
+    if timeout_seconds is not None:
+        timeout = min(timeout, timeout_seconds)
     raw = chat_json(
         system=SYSTEM_PROMPT,
         user=json.dumps(user_payload, ensure_ascii=False),
-        timeout=float(os.getenv('RESOURCE_AI_REVIEW_TIMEOUT', '25') or 25),
+        timeout=timeout,
         max_tokens=700,
         provider=provider,
         temperature=0.2,

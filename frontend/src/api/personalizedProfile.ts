@@ -90,8 +90,10 @@ export async function streamProfileChat(
 ): Promise<ProfileChatResult> {
   const controller = new AbortController()
   const onExternalAbort = () => controller.abort()
+  if (signal?.aborted) controller.abort()
   signal?.addEventListener('abort', onExternalAbort)
-  const timer = window.setTimeout(() => controller.abort(), 18_000)
+  // Allow the provider fallback chain and the short enrichment call to finish.
+  const timer = window.setTimeout(() => controller.abort(), 90_000)
   try {
     const done = await postSseStream(
       '/v1/student/profile/chat/stream',
@@ -135,7 +137,7 @@ export async function recalibrateDynamicProfile(
     const { data } = await http.post<ApiEnvelope<ProfileRecalibrationResult>>(
       '/v1/student/profile/recalibrate',
       { changes },
-      { timeout: 18_000 },
+      { timeout: 60_000 },
     )
     if (data.code !== 0) throw new Error(data.message || '画像校准失败')
     return data.data

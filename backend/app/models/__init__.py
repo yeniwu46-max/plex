@@ -2,6 +2,7 @@
 from .learner_state import LearningEvent, LearnerState, LearnerConceptState, LearnerStateChange, TutorDisplayReceipt
 from .learner_misconception import LearnerMisconception, LearnerMisconceptionEvidence
 from .base import BaseModel, db
+from .tutor_guidance import TutorGuidanceTurn
 
 from .user import User
 from .role import Role

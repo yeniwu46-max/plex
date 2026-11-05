@@ -417,6 +417,16 @@ def list_learning_resources():
 @jwt_required()
 @role_required('student')
 def messenger_chat():
+    body = request.get_json(silent=True)
+    if isinstance(body, dict) and 'code_context' in body:
+        try:
+            return success_response(MessengerChatService.chat(
+                int(get_jwt_identity()), body.get('message') or body.get('content') or '',
+                body.get('history') or body.get('messages') or [], code_context=body['code_context']))
+        except SafetyViolation as exc:
+            return error_response(str(exc), 40012, {'reason_code': exc.reason_code}, 400)
+        except ValueError as exc:
+            return error_response(str(exc), 40001, None, 400)
     from app.services.messenger_tutoring import MessengerTutoring
     user_id = int(get_jwt_identity())
     try:

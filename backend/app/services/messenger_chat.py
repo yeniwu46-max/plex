@@ -32,7 +32,10 @@ def active_turn(user_id):
 class MessengerChatService:
     """Reviewed chat entry points; document/graph tools remain explicit actions."""
     @staticmethod
-    def chat(user_id: int, message: str, history=None, *, state_snapshot=None) -> dict:
+    def chat(user_id: int, message: str, history=None, *, state_snapshot=None, code_context=None) -> dict:
+        if code_context is not None:
+            from app.services.ebook_code_chat import MessengerChatService as EbookCodeChat
+            return EbookCodeChat.chat(user_id, message, history, code_context=code_context)
         import uuid
         from app.services.messenger_tutoring import MessengerTutoring
         payload = MessengerTutoring.prepare(user_id, {'message': message, 'request_id': str(uuid.uuid4())})

@@ -139,18 +139,27 @@ export interface AiGenerateOptions {
   difficulty?: number
 }
 
+const draftRequests=new Map<string,string>()
 export async function aiGenerateTrialQuestions(
   knowledgeKeys: string[],
   count = 3,
   options: AiGenerateOptions = {},
 ) {
-  const { data } = await http.post<ApiEnvelope<{ questions: CustomTrialQuestion[] }>>(
-    '/v1/teacher/trials/ai-generate-questions',
-    { knowledge_keys: knowledgeKeys, count, ...options },
-    { timeout: 50_000 },
-  )
-  if (data.code !== 0) throw new Error(data.message || 'AI 出题失败')
-  return data.data.questions
+  const optionsKey=JSON.stringify([knowledgeKeys,count,options])
+  const requestId=draftRequests.get(optionsKey) || crypto.randomUUID()
+  draftRequests.set(optionsKey,requestId)
+  type Draft={status:string;questions:CustomTrialQuestion[]}
+  const endpoint='/v1/teacher/trials/question-jobs'
+  const submitted=await http.post<ApiEnvelope<Draft>>(endpoint,{knowledge_keys:knowledgeKeys,count,...options,request_id:requestId})
+  let job=submitted.data.data
+  const deadline=Date.now()+120000
+  while(job.status==='running' && Date.now()<deadline){
+    await new Promise(resolve=>setTimeout(resolve,1250))
+    job=(await http.get<ApiEnvelope<Draft>>(endpoint+'/'+requestId)).data.data
+  }
+  if(job.status!=='done') throw Error('出题尚未完成，请重试以继续同一任务。')
+  draftRequests.delete(optionsKey)
+  return job.questions
 }
 
 export interface PublishTrialResult {

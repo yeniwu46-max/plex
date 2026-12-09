@@ -38,6 +38,8 @@ from .store_admin import store_admin_bp
 from .counterexample import counterexample_bp
 
 def register_routes(app):
+    from .ebook import ebook_bp
+    app.register_blueprint(ebook_bp)
     from .student_practice import student_practice_bp
     app.register_blueprint(student_practice_bp)
     app.register_blueprint(counterexample_bp)

@@ -11,7 +11,7 @@ from app.services.tutoring import TutorService
 from app.services.llm_stream import chunk_text
 
 FIELDS = {'message', 'content', 'history', 'messages', 'request_id', 'session_id',
-          'code', 'run_id', 'submission_id', 'question_ref', 'formal_question_id', 'question_version'}
+          'code', 'run_id', 'submission_id', 'question_ref', 'formal_question_id', 'question_version', 'reading_context'}
 
 
 class MessengerTutoring:
@@ -24,8 +24,16 @@ class MessengerTutoring:
         question = _text(body.get('message', body.get('content')), '消息', 8000).strip()
         if not question:
             raise TutorContextError('消息不能为空')
+        reading=body.get('reading_context')
+        if reading is not None:
+            if not isinstance(reading,dict):raise TutorContextError('选区格式无效')
+            version=_text(reading.get('version'),'选区版本',100).strip()
+            if not version:raise TutorContextError('选区缺少版本')
+            excerpt=_text(reading.get('text'),'选区文字',18000)[:1800]
+            formula=_text(reading.get('latex'),'选区公式',9000)[:500]
+            if excerpt or formula:question=question[:4800]+'\n教材选区（学生提供）\n'+excerpt+'\n'+formula
         CourseSafetyService.ensure_safe(question, enforce_course_scope=True)
-        payload = {k: body[k] for k in FIELDS - {'message', 'content', 'history', 'messages'} if k in body}
+        payload = {k: body[k] for k in FIELDS - {'message', 'content', 'history', 'messages','reading_context'} if k in body}
         context = TutorContextService.resolve(user_id, payload)
         # 'history/messages' are accepted for older clients but are never read.
         payload.update(question=question, mode=infer_mode(question, context.code), hint_level=2)
@@ -39,15 +47,18 @@ class MessengerTutoring:
         # context is resolved again by ask, including after transport setup.
         if (context.task or {}).get('tutoring_policy') == 'disabled':
             raise TutorContextError('本次任务暂未开放小 E 辅导，请按教师要求独立完成', 403)
+        if reading is not None: payload['_ebook_selection']=(version,bool(excerpt or formula))
         return payload
 
     @staticmethod
     def answer(user_id, payload, *, state_snapshot=None):
-        tutor = TutorService.ask(user_id, payload, automatic=True, state_snapshot=state_snapshot)
+        selection=payload.get('_ebook_selection')
+        tutor = TutorService.ask(user_id, {k:v for k,v in payload.items() if k!='_ebook_selection'}, automatic=True, state_snapshot=state_snapshot)
         return {'reply': response_text(tutor), 'tutor': tutor, 'request_id': tutor['request_id'],
                 'session_id': tutor['session_id'], 'display_receipt_id': tutor['display_receipt_id'],
                 'source': tutor['generation_mode'], 'state_version': tutor['state_version'],
                 'learning_decision': tutor['teaching_plan']['decision'],
+                **({'reading_context_version':selection[0],'reading_text_used':selection[1] and tutor['generation_mode']=='llm_reviewed','reading_image_used':False} if selection else {}),
                 'recommendations': [], 'rag_used': tutor['evidence_status'] == 'grounded',
                 'question_pick': tutor.get('question_pick')}
 

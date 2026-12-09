@@ -21,8 +21,8 @@ DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_urlsafe(32))
 
 
 def validate_password(value):
-    if not isinstance(value, str) or not 8 <= len(value) <= 128 or not re.search(r'[A-Za-z]', value) or not re.search(r'\d', value):
-        raise ValueError('密码需为 8–128 位，至少包含字母和数字')
+    if not isinstance(value, str) or not 8 <= len(value) <= 128:
+        raise ValueError('密码长度需为 8–128 个字符')
     if value.startswith(('oauth:google:', 'oauth:github:')):
         raise ValueError('请使用新的个人密码，不可使用旧版第三方登录默认密码')
     return value

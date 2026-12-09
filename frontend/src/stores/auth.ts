@@ -7,7 +7,7 @@ import type { Appearance, ArrivalSummary } from '../api/onboarding'
 export interface LoginPayload {
   id: number
   username: string
-  email: string
+  email: string | null
   real_name: string
   role: string
   level?: number

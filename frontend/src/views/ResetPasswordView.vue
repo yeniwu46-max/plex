@@ -19,7 +19,7 @@ const done = ref(false)
 const error = ref(token ? '' : '链接中没有重置凭证，请回到登录页重新申请')
 async function submit() {
   if (busy.value || !token) return
-  if (!passwordValid(password.value)) { error.value = '密码需为 8–128 位，至少包含字母和数字'; return }
+  if (!passwordValid(password.value)) { error.value = '密码长度需为 8–128 个字符'; return }
   if (password.value !== confirm.value) { error.value = '两次输入的密码不一致'; return }
   busy.value = true
   error.value = ''
@@ -40,7 +40,7 @@ async function submit() {
       <p>{{ done ? '所有旧登录状态已失效，请使用新密码登录。' : '重置链接有效期为 15 分钟，只能使用一次。' }}</p>
       <n-alert v-if="error" type="error" role="alert">{{ error }}</n-alert>
       <form v-if="token && !done" @submit.prevent="submit">
-        <label>新密码<n-input v-model:value="password" type="password" show-password-on="click" :maxlength="128" placeholder="8–128 位，包含字母和数字" :input-props="{ autocomplete: 'new-password', 'aria-label': '新密码' }" /></label>
+        <label>新密码<n-input v-model:value="password" type="password" show-password-on="click" :maxlength="128" placeholder="8–128 个字符" :input-props="{ autocomplete: 'new-password', 'aria-label': '新密码' }" /></label>
         <label>确认新密码<n-input v-model:value="confirm" type="password" :maxlength="128" :input-props="{ autocomplete: 'new-password', 'aria-label': '确认新密码' }" /></label>
         <n-button attr-type="submit" type="primary" block :loading="busy">更新密码</n-button>
       </form>

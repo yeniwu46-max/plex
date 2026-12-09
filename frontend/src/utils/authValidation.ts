@@ -1,5 +1,5 @@
 export function passwordValid(value: string) {
-  return value.length >= 8 && value.length <= 128 && /[A-Za-z]/.test(value) && /\d/.test(value)
+  return Array.from(value).length >= 8 && Array.from(value).length <= 128
 }
 
 export function safeAuthRedirect(value: unknown, fallback: string) {

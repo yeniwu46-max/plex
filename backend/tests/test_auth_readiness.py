@@ -52,8 +52,18 @@ class AuthReadinessTests(unittest.TestCase):
         self.assertEqual(self.post('register', {**self.payload, 'username':'TRIAL_USER','email':'another@example.org'}).status_code, 400)
         self.assertEqual(self.post('register', {**self.payload, 'username':'another','email':'TRIAL_USER@EXAMPLE.ORG'}).status_code, 400)
 
+    def test_registration_with_just_a_display_name_and_passphrase(self):
+        for name in ('星', '小 E·🌙', '_我的昵称!'):
+            body = {'username': name, 'password': '一片星空伴我前行了'}
+            account = self.post('register', body)
+            self.assertEqual(account.status_code, 201)
+            self.assertEqual(account.json['data']['real_name'], name)
+            self.assertIsNone(account.json['data']['email'])
+            self.assertEqual(self.post('login', body).status_code, 200)
+            self.assertEqual(self.post('register', body).status_code, 400)
+
     def test_invalid_registration_and_privileged_roles(self):
-        for changes in [{'email':'fake@plex.local'}, {'email':'not-an-email'}, {'password':'12345678'}, {'password':'abcdefgh'}, {'username':'a'}, {'username':[]}, {'real_name':52*'x'}]:
+        for changes in [{'email':'fake@plex.local'}, {'email':'not-an-email'}, {'password':'1234567'}, {'username':'  '}, {'username':'x'*51}, {'username':[]}, {'real_name':52*'x'}]:
             self.assertEqual(self.post('register', {**self.payload, **changes}).status_code, 400)
         self.assertEqual(self.post('register', {**self.payload,'role':'admin'}).status_code, 403)
         for body in [None, [], 'bad']:

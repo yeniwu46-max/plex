@@ -4,6 +4,7 @@ from .learner_misconception import LearnerMisconception, LearnerMisconceptionEvi
 from .base import BaseModel, db
 from .tutor_guidance import TutorGuidanceTurn
 
+from .ebook import BookEvent, BookPlan
 from .user import User
 from .role import Role
 from .permission import Permission

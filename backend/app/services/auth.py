@@ -1,5 +1,5 @@
 """Account registration and login services."""
-import re
+import unicodedata
 import secrets
 from flask import current_app
 from sqlalchemy import func, or_
@@ -27,16 +27,21 @@ class AuthService(BaseService):
 
     @staticmethod
     def register(username, email, password, real_name, role='student'):
-        if not isinstance(username, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{2,29}', username.strip()):
-            raise ValueError('用户名需为 3–30 位字母、数字、下划线或短横线，以字母或数字开头')
-        username = username.strip()
-        email = normalize_email(email)
+        username = username.strip() if isinstance(username, str) else ''
+        if not username:
+            raise ValueError('请输入用户名')
+        if len(username) > 50 or any(unicodedata.category(c) in ('Cc', 'Cs', 'Zl', 'Zp') for c in username):
+            raise ValueError('用户名最多 50 个字符，请使用单行文字')
+        email = normalize_email(email) if email not in (None, '') else None
+        if real_name is None or isinstance(real_name, str) and not real_name.strip():
+            real_name = username
         validate_password(password)
         if not isinstance(real_name, str) or not 1 <= len(real_name.strip()) <= 50:
             raise ValueError('昵称需为 1–50 个字符')
         if role != 'student':
             raise ValueError('公开注册仅支持学生账号')
-        if User.query.filter(or_(func.lower(User.username) == username.lower(), func.lower(User.email) == email)).first():
+        identities = [username.lower()] + ([email] if email else [])
+        if User.query.filter(or_(func.lower(User.username).in_(identities), func.lower(User.email).in_(identities))).first():
             raise ValueError('用户名或邮箱已被使用，请登录或找回密码')
         role_obj = Role.query.filter_by(name='student').first()
         if not role_obj:
@@ -76,7 +81,7 @@ class AuthService(BaseService):
         linked = db.session.get(OAuthIdentity, identity_key)
         user = db.session.get(User, linked.user_id) if linked else None
         if not user:
-            if User.query.filter(func.lower(User.email) == email).first():
+            if User.query.filter(or_(func.lower(User.email) == email, func.lower(User.username) == email)).first():
                 raise ValueError('该邮箱已有账号，请使用密码登录或找回密码')
             if User.query.filter(func.lower(User.username) == username.lower()).first():
                 username = f'{provider}_{secrets.token_hex(12)}'
@@ -93,7 +98,7 @@ class AuthService(BaseService):
             except IntegrityError:
                 db.session.rollback()
                 raise ValueError('账号已存在，请使用密码登录') from None
-        if user.email.lower() != email or user.status != 'active':
+        if (user.email or '').lower() != email or user.status != 'active':
             raise ValueError('第三方身份与账号不匹配，请使用密码登录')
         return AuthService.session(user)
 

@@ -21,14 +21,13 @@ const loading = ref(false)
 async function onSubmit(e: Event) {
   e.preventDefault()
   if (loading.value) return
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{2,29}$/.test(username.value.trim())) {
-    message.warning('用户名需为 3–30 位字母、数字、下划线或短横线，以字母或数字开头'); return
+  if (!username.value.trim() || Array.from(username.value.trim()).length > 50) {
+    message.warning('请填写用户名，最多 50 个字符'); return
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) || email.value.trim().endsWith('.local')) {
+  if (email.value.trim() && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()) || email.value.trim().endsWith('.local'))) {
     message.warning('请输入可接收邮件的邮箱地址'); return
   }
-  if (!nickname.value.trim()) { message.warning('请填写昵称'); return }
-  if (!passwordValid(password.value)) { message.warning('密码需为 8–128 位，至少包含字母和数字'); return }
+  if (!passwordValid(password.value)) { message.warning('密码长度需为 8–128 个字符'); return }
   if (password.value !== confirmation.value) { message.warning('两次输入的密码不一致'); return }
 
   loading.value = true
@@ -74,16 +73,16 @@ function backToLogin() {
 
       <form class="form" @submit="onSubmit">
         <label>用户名
-          <n-input v-model:value="username" size="large" :maxlength="30" placeholder="3–30 位字母、数字、下划线或短横线" :input-props="{ autocomplete: 'username', 'aria-label': '用户名' }" />
+          <n-input v-model:value="username" size="large" placeholder="可使用中文或昵称" :input-props="{ autocomplete: 'username', 'aria-label': '用户名' }" />
         </label>
-        <label>昵称
+        <label>昵称 · 选填
           <n-input v-model:value="nickname" size="large" :maxlength="50" placeholder="希望小E怎样称呼你" :input-props="{ autocomplete: 'nickname', 'aria-label': '昵称' }" />
         </label>
-        <label>邮箱
+        <label>邮箱 · 选填
           <n-input v-model:value="email" size="large" :maxlength="100" placeholder="用于找回密码，请填写真实邮箱" :input-props="{ type: 'email', autocomplete: 'email', 'aria-label': '邮箱' }" />
         </label>
         <label>登录密码
-          <n-input v-model:value="password" size="large" type="password" show-password-on="click" :maxlength="128" placeholder="8–128 位，至少包含字母和数字" :input-props="{ autocomplete: 'new-password', 'aria-label': '登录密码' }" />
+          <n-input v-model:value="password" size="large" type="password" show-password-on="click" :maxlength="128" placeholder="8–128 个字符" :input-props="{ autocomplete: 'new-password', 'aria-label': '登录密码' }" />
         </label>
         <label>确认密码
           <n-input v-model:value="confirmation" size="large" type="password" :maxlength="128" placeholder="再次输入密码" :input-props="{ autocomplete: 'new-password', 'aria-label': '确认密码' }" />

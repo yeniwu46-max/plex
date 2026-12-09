@@ -59,6 +59,25 @@ def create_teacher_trial():
         return error_response(str(exc), 50001, None, 500)
 
 
+@trials_bp.post('/teacher/trials/question-jobs')
+@jwt_required()
+@role_required('teacher','admin')
+def submit_trial_draft():
+    from app.services.trial_question_jobs import submit
+    return success_response(submit(int(get_jwt_identity()),request.get_json(silent=True)),status_code=202)
+
+
+@trials_bp.get('/teacher/trials/question-jobs/<uuid:key>')
+@jwt_required()
+@role_required('teacher','admin')
+def trial_draft_status(key):
+    from app.models.ebook import TrialDraftJob
+    from app.services.trial_question_jobs import view
+    row=db.session.get(TrialDraftJob,(int(get_jwt_identity()),str(key)))
+    if not row:return error_response('未找到这次出题任务',40401,None,404)
+    return success_response(view(row))
+
+
 @trials_bp.route('/teacher/trials/ai-generate-questions', methods=['POST'])
 @jwt_required()
 @role_required('teacher', 'admin')
